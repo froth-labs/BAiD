@@ -35,7 +35,7 @@
 //! The ledger does not make a check and a reservation atomic by itself: the caller holds
 //! one lock per tenant around the check and [`Ledger::reserve`], around [`Ledger::note_read`]
 //! (and taking a read report's write number), and around taking a load's write number with
-//! [`Ledger::pending_floor`].
+//! [`Ledger::read_view`].
 //!
 //! # What it does not see
 //!
@@ -257,6 +257,31 @@ struct TenantPending {
     seqs: BTreeMap<WriteSeq, Instant>,
 }
 
+/// A backend read's write number and the reservations still in progress when it began.
+/// The numbers are sorted, so even entities discovered only in the reply can be checked.
+#[derive(Debug)]
+pub struct ReadView {
+    at: WriteSeq,
+    pending: Vec<WriteSeq>,
+}
+
+impl ReadView {
+    /// A read with no outstanding reservations, or a cache entry already capped at load.
+    pub fn at(at: WriteSeq) -> Self {
+        Self {
+            at,
+            pending: Vec::new(),
+        }
+    }
+
+    /// A cache entry has only one number. Keep it below every pending write (ADR-017).
+    pub fn cache_seq(&self) -> WriteSeq {
+        self.pending
+            .first()
+            .map_or(self.at, |n| self.at.min(n.saturating_sub(1)))
+    }
+}
+
 /// A reservation that ended, remembered until `until`.
 #[derive(Debug)]
 struct Ended {
@@ -333,12 +358,42 @@ impl Ledger {
         at: WriteSeq,
         now: Instant,
     ) {
+        self.note_read_view(tenant, session, entities, &ReadView::at(at), now);
+    }
+
+    /// Capture under the tenant's lock together with `at`, before calling the backend.
+    /// Copy only live write numbers, never entity names or reservation records.
+    pub fn read_view(&self, tenant: &TenantId, at: WriteSeq, now: Instant) -> ReadView {
+        let mut view = ReadView::at(at);
+        if let Some(p) = self.pending.get(tenant) {
+            view.pending.extend(
+                p.seqs
+                    .iter()
+                    .filter_map(|(&n, &until)| (now < until).then_some(n)),
+            );
+        }
+        view
+    }
+
+    /// Record what a recall saw. Release or expiry during the load keeps the same
+    /// number, so checking only which writes are pending now would miss it.
+    pub fn note_read_view<'a>(
+        &self,
+        tenant: &TenantId,
+        session: &SessionId,
+        entities: impl IntoIterator<Item = &'a EntityId>,
+        view: &ReadView,
+        now: Instant,
+    ) {
         // Caps first, so no two maps are locked at once.
         let capped: Vec<(&EntityId, WriteSeq)> = entities
             .into_iter()
             .map(|e| {
-                let held = self.held_below(tenant, session, e, now);
-                (e, held.map_or(at, |seq| at.min(seq.saturating_sub(1))))
+                let held = self.held_below(tenant, session, e, view, now);
+                (
+                    e,
+                    held.map_or(view.at, |seq| view.at.min(seq.saturating_sub(1))),
+                )
             })
             .collect();
         let mut seen = self
@@ -350,16 +405,19 @@ impl Ledger {
         }
     }
 
-    /// The number of another session's reservation still pending on `entity`, if any.
+    /// Another session's reservation on `entity` pending at the read or still pending now.
     fn held_below(
         &self,
         tenant: &TenantId,
         session: &SessionId,
         entity: &EntityId,
+        view: &ReadView,
         now: Instant,
     ) -> Option<WriteSeq> {
         let n = self.last.get(&(tenant.clone(), entity.clone()))?;
-        (&n.by != session && matches!(n.state(now), WriteState::Pending { .. })).then_some(n.seq)
+        let pending = matches!(n.state(now), WriteState::Pending { .. })
+            || view.pending.binary_search(&n.seq).is_ok();
+        (&n.by != session && pending).then_some(n.seq)
     }
 
     /// Records a write by `session` that took write number `seq`. The session has seen its

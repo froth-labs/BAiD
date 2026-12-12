@@ -256,3 +256,157 @@ async fn a_follower_never_gets_data_a_write_changed() {
         "reader joined after the write was acknowledged: {reader_saw:?}"
     );
 }
+
+/// Interleave the backend read and its reply with the wrapper's reserve, apply and end.
+/// The gate fixes which revision the reader got, independently of the ledger's verdict.
+#[tokio::test(start_paused = true)]
+async fn reservation_read_schedules() {
+    use baid_core::GuardMode::{Protect, Shadow};
+    use session::Ending::{Confirmed, Expired, Released};
+
+    let mut failures = Vec::new();
+    for end in [Released, Expired, Confirmed] {
+        for mode in [Protect, Shadow] {
+            for bypass in [false, true] {
+                for asked in [false, true] {
+                    for read in 0..=3 {
+                        for reply in read..=3 {
+                            let (saw_new, verdict) =
+                                schedule(read, reply, end, mode, bypass, asked).await;
+                            let row = format!(
+                                "{read} {reply} {end:?} {mode:?} {bypass} {asked} {saw_new} {verdict}"
+                            );
+                            println!("VIEW {row}");
+                            // Even if the write landed, it was unsafe to assume that until
+                            // the reservation ended. A fresh read after the end must pass.
+                            let expected = match (read == 3, mode) {
+                                (true, _) => "pass",
+                                (false, Protect) => "refuse",
+                                _ => "warn",
+                            };
+                            if saw_new != (read >= 2) || verdict != expected {
+                                failures.push(row);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "incorrect read histories: {failures:#?}"
+    );
+}
+
+async fn schedule(
+    read: u8,
+    reply: u8,
+    end: session::Ending,
+    mode: baid_core::GuardMode,
+    bypass: bool,
+    asked: bool,
+) -> (bool, &'static str) {
+    use server::http::error::ApiError;
+    use session::{Ending, WriteState};
+
+    let mut t = tenant();
+    let config = Arc::make_mut(&mut t.config);
+    config.guard = mode;
+    config.reservation_ttl = baid_core::HumanDuration::secs(1);
+    let b = Gated::new();
+    let e = engine(b.clone());
+    let writer = SessionId::new("writer").unwrap();
+    let reader = SessionId::new("reader").unwrap();
+    let ticket = EntityId::new("ticket").unwrap();
+    let policy = EntityId::new("policy").unwrap();
+    if bypass {
+        assert!(e.fail_open().enter_bypass(&t.id));
+    }
+    // A tenant-wide cap would wrongly reject the fully visible policy write.
+    e.ledger_check(&t, &writer, &[EntityId::new("other").unwrap()], &[], true)
+        .unwrap()
+        .reservation
+        .unwrap();
+    b.inner.seed(&t.id, "plan policy", &["policy"]);
+    e.ledger_written(&t, &writer, std::slice::from_ref(&policy), &[], None)
+        .await
+        .unwrap();
+    let mut request = req("reader", "plan");
+    if asked {
+        // Negative lookup: ticket is in the request but absent from the old result.
+        request.filters.entity_ids = vec![ticket.clone(), policy.clone()];
+    } else {
+        // Only the result tells us that this query depends on ticket.
+        b.inner.seed(&t.id, "plan old", &["ticket"]);
+    }
+    let target = std::slice::from_ref(&ticket);
+    let mut recall = std::pin::pin!(e.recall(&t, request));
+    let mut reservation = None;
+    let mut saw_new = None;
+    for step in 0..=3 {
+        if step == read {
+            tokio::select! {
+                result = &mut recall => panic!("reply escaped the gate: {result:?}"),
+                () = b.wait_for_waiters(1) => {}
+            }
+        }
+        if step == reply {
+            b.open();
+            let answer = (&mut recall).await.unwrap();
+            saw_new = Some(
+                answer
+                    .packed
+                    .items
+                    .iter()
+                    .any(|i| i.text.as_ref() == "plan new"),
+            );
+        }
+        match step {
+            0 => {
+                reservation = e
+                    .ledger_check(&t, &writer, target, &[], true)
+                    .unwrap()
+                    .reservation
+            }
+            1 => {
+                b.inner.seed(&t.id, "plan new", &["ticket"]);
+            }
+            2 => {
+                let id = &reservation.as_ref().unwrap().id;
+                match end {
+                    Ending::Released => e.ledger_release(&t, &writer, id),
+                    Ending::Expired => tokio::time::advance(Duration::from_secs(1)).await,
+                    Ending::Confirmed => e
+                        .ledger_written(&t, &writer, target, &[], Some(id))
+                        .await
+                        .unwrap(),
+                }
+            }
+            _ => {}
+        }
+    }
+    let unrelated = e.ledger_check(&t, &reader, &[policy], &[], false).unwrap();
+    assert!(unrelated.stale_writes.is_empty() && unrelated.unchecked.is_empty());
+    let write = e.remember(&t, &reader, fact("plan edit", "ticket")).await;
+    let (verdict, findings) = match write {
+        Err(ApiError::StaleWrite { writes, .. }) => ("refuse", writes),
+        Ok(r) if r.stale_writes.is_empty() => ("pass", Vec::new()),
+        Ok(r) => ("warn", r.stale_writes),
+        Err(err) => panic!("unexpected write error: {err:?}"),
+    };
+    if verdict != "pass" {
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].entity, ticket);
+        assert_eq!(findings[0].by, writer);
+        assert_eq!(
+            findings[0].state,
+            if end == Ending::Confirmed {
+                WriteState::Confirmed
+            } else {
+                WriteState::Assumed
+            }
+        );
+    }
+    (saw_new.unwrap(), verdict)
+}

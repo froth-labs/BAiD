@@ -25,7 +25,8 @@ The session tracker keeps a **ledger** per tenant:
 
 What a recall counts as seen: for a cache hit (or a stale-if-error answer), the entry's
 `loaded_at`, since the write log guarantees none of its entities was written later; for a
-load, the tenant's write number read at the start of the request. That second number can be
+load, the tenant's write number when the backend load starts, capped for each entity
+whose write was pending then (ADR-017). That second number can be
 lower than what the session really saw, so detection may over-report a write as stale; it
 never under-reports one it could see.
 

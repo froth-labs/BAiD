@@ -65,7 +65,7 @@ use dashmap::DashMap;
 use exec::{Role, SingleFlight};
 use futures::FutureExt;
 use invalidate::EntityIndex;
-use session::{Ending, Report, ReservationId, Sessions, Source, StaleWrite};
+use session::{Ending, ReadView, Report, ReservationId, Sessions, Source, StaleWrite};
 use tracing::{debug, error, warn};
 
 use crate::audit::{AuditLog, Event, Outcome, WritePath};
@@ -285,8 +285,13 @@ impl Idempotency {
     }
 }
 
-/// What a shared load yields: the items, or the backend failure every waiter sees.
-type LoadResult = Result<Arc<Vec<MemoryItem>>, BackendError>;
+/// Keep a load's visibility with its items through the cache put and packing.
+struct Loaded {
+    items: Vec<MemoryItem>,
+    view: Option<ReadView>,
+}
+
+type LoadResult = Result<Arc<Loaded>, BackendError>;
 
 /// Calls the backend under `deadline`. A panic in an adapter that is not wrapped in
 /// `Resilient` (which catches its own) becomes `Unavailable`; it is not retried here, so
@@ -337,14 +342,8 @@ struct Load {
 
 impl Load {
     async fn run(self) -> LoadResult {
-        // Read before the call: a write acknowledged after this point is newer than the
-        // entry, so the cache refuses it if the write touched any of its entities. If the
-        // read fails, the result is simply not cached.
-        let loaded_at = if TenantEpochs::is_bypass(self.epoch) {
-            None
-        } else {
-            self.loaded_at()
-        };
+        // Even in cache bypass the ledger needs the view from before the call.
+        let view = self.read_view();
         let mut results = call_backend(
             &self.fo,
             self.deadline,
@@ -360,20 +359,17 @@ impl Load {
             )));
         }
         let items = results.pop().map(|r| r.items).unwrap_or_default();
-        if let Some(loaded_at) = loaded_at {
-            self.store(&items, loaded_at).await;
+        if let Some(v) = &view {
+            if !TenantEpochs::is_bypass(self.epoch) {
+                self.store(&items, v.cache_seq()).await;
+            }
         }
-        Ok(Arc::new(items))
+        Ok(Arc::new(Loaded { items, view }))
     }
 
-    /// The write number the result will reflect: the tenant's current one, but below any
-    /// reservation pending now (ADR-017, C8). A pending write may not be in the backend
-    /// yet, so a result read during it must not count as including it: recorded just below
-    /// the reservation, it is invalid for every entity the reservation stamped, and is
-    /// never served once the reservation ends, however it ends. Taken under the ledger
-    /// lock, as a read report's number is, so a reservation is never half made here. `None`
-    /// (do not cache) if either lookup fails.
-    fn loaded_at(&self) -> Option<WriteSeq> {
+    /// A reservation takes its number and registers under this same lock (ADR-017).
+    /// If either lookup fails, answer without caching or advancing the ledger.
+    fn read_view(&self) -> Option<ReadView> {
         let _held = self
             .ledger_lock
             .as_ref()
@@ -382,12 +378,11 @@ impl Load {
             .fo
             .run(Component::Cache, || self.cache.write_seq(&self.tenant))?;
         if self.ledger_lock.is_none() {
-            return Some(at);
+            return Some(ReadView::at(at));
         }
-        let floor = self.fo.run(Component::Sessions, || {
-            self.sessions.pending_floor(&self.tenant, clock_now())
-        })?;
-        Some(floor.map_or(at, |f| at.min(f.saturating_sub(1))))
+        self.fo.run(Component::Sessions, || {
+            self.sessions.read_view(&self.tenant, at, clock_now())
+        })
     }
 
     /// Caches the result. Best effort: any failure here costs a future miss, never this
@@ -558,12 +553,6 @@ impl Engine {
             Some(floor) if !req.bypasses_cache() && !TenantEpochs::is_bypass(epoch) => Some(floor),
             _ => None,
         };
-        // What a load started from here reflects at least: the write number now. Used to
-        // record what the session saw (stale-write detection), never to serve anything.
-        let start = self
-            .fo
-            .run(Component::Cache, || self.cache.write_seq(&t.id));
-
         if let Some(floor) = reads {
             if let Some(e) = self.servable(&key, now, &req, floor).await {
                 let age = now.saturating_duration_since(e.created_at);
@@ -573,7 +562,7 @@ impl Engine {
                     &req,
                     CacheOutcome::Hit,
                     Some(age),
-                    Some(e.loaded_at),
+                    Some(&ReadView::at(e.loaded_at)),
                 ));
             }
         }
@@ -582,7 +571,7 @@ impl Engine {
             // Cache bypass (G24): no sharing either, since followers would have to re-read
             // through the cache. Straight to the backend.
             let result = self.load(t, &backend, &key, &query, now, epoch).run().await;
-            return self.answer(t, &key, &req, reads, start, result).await;
+            return self.answer(t, &key, &req, reads, result).await;
         }
 
         let load = self.load(t, &backend, &key, &query, now, epoch);
@@ -601,7 +590,7 @@ impl Engine {
                             &req,
                             CacheOutcome::Miss,
                             None,
-                            Some(e.loaded_at),
+                            Some(&ReadView::at(e.loaded_at)),
                         ));
                     }
                 }
@@ -609,7 +598,7 @@ impl Engine {
             }
             (r, _) => r,
         };
-        self.answer(t, &key, &req, reads, start, result).await
+        self.answer(t, &key, &req, reads, result).await
     }
 
     /// Packs a loaded result, or answers a backend failure from a stale entry if allowed.
@@ -619,11 +608,17 @@ impl Engine {
         key: &Key,
         req: &RecallRequest,
         reads: Option<WriteSeq>,
-        start: Option<WriteSeq>,
         result: LoadResult,
     ) -> Result<Recall, ApiError> {
         match result {
-            Ok(items) => Ok(self.packed(t, &items, req, CacheOutcome::Miss, None, start)),
+            Ok(load) => Ok(self.packed(
+                t,
+                &load.items,
+                req,
+                CacheOutcome::Miss,
+                None,
+                load.view.as_ref(),
+            )),
             Err(err) => match self.stale(t, key, req, reads, &err).await {
                 Some(recall) => Ok(recall),
                 None => Err(err.into()),
@@ -671,7 +666,7 @@ impl Engine {
             req,
             CacheOutcome::Stale,
             Some(age),
-            Some(e.loaded_at),
+            Some(&ReadView::at(e.loaded_at)),
         ))
     }
 
@@ -699,9 +694,7 @@ impl Engine {
         Some(e)
     }
 
-    /// Packs `items` for the agent. `seen_at` is a write number every write reflected in
-    /// `items` is at or below; with it, records what the session now knows about the
-    /// entities it asked for and the ones it was shown (stale-write detection).
+    /// Record asked and shown entities against the view of the result we actually serve.
     fn packed(
         &self,
         t: &Tenant,
@@ -709,18 +702,15 @@ impl Engine {
         req: &RecallRequest,
         outcome: CacheOutcome,
         age: Option<Duration>,
-        seen_at: Option<WriteSeq>,
+        view: Option<&ReadView>,
     ) -> Recall {
         let packed = self
             .fo
             .run(Component::Packer, || self.packer.pack(items, req.budget))
             .unwrap_or_else(|| fallback_pack(items, req.budget));
-        if let Some(at) = seen_at {
+        if let Some(view) = view {
             let shown = packed.items.iter().flat_map(|i| i.entities.iter());
             let asked = req.filters.entity_ids.iter();
-            // Under the ledger lock, as a read report: `at` may already be a reservation's
-            // number (taken before this call), and the lock makes sure that reservation is
-            // recorded by now, so the read is held below it (ADR-017, C8).
             let lock = self.guarded_lock(t);
             let _held = lock
                 .as_ref()
@@ -728,7 +718,7 @@ impl Engine {
             let now = clock_now();
             self.fo.run(Component::Sessions, || {
                 self.sessions
-                    .note_read(&t.id, &req.session, asked.chain(shown), at, now);
+                    .note_read_view(&t.id, &req.session, asked.chain(shown), view, now);
             });
         }
         Recall {

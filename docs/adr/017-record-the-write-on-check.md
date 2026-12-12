@@ -224,8 +224,8 @@ a wrapper's check does, under the tenant's lock, for the length of its backend c
   then goes ahead unreserved, as before). Entities the backend links to the write that
   the client did not name are recorded, not reserved.
 
-C8 also closes the two losses for proxy sessions that read through `/v1/recall` in a tenant
-whose wrappers reserve (reproduced in `crates/server/tests/mixed_tenant.rs`):
+C8 and its follow-up address three races for proxy sessions that read through `/v1/recall` in a
+tenant whose wrappers reserve. The first two have regressions in `crates/server/tests/mixed_tenant.rs`.
 
 - *A recall's read was recorded outside the tenant's lock.* Reserving takes the entities'
   write number and then records the reservation, both under the lock. A recall that read
@@ -243,6 +243,31 @@ whose wrappers reserve (reproduced in `crates/server/tests/mixed_tenant.rs`):
   invalid for every entity the reservation stamped, and is never cached as current for
   them. Results that depend on none of the reserved entities stay valid; nothing changes
   in a tenant without pending reservations.
+- *The direct reply can outlive the reservation.* A proxy reads the old ticket while
+  the wrapper's write is pending. The write lands, its report is lost and the
+  reservation expires before the reply is packed. The old engine refused to cache
+  that result but credited the session with seeing the assumed write. Its next
+  protected `remember` passed. Releasing after an ambiguous store error has the same
+  effect. Each backend load now carries its initial write number and sorted list
+  of active reservation numbers through to packing, including in cache bypass.
+  The ledger caps an entity's read below its newest writer if that write was pending
+  at the start. A pending write to some other entity leaves its read unchanged.
+  This borrows the active-transaction list from
+  [PostgreSQL snapshots](https://www.postgresql.org/docs/14/functions-info.html#FUNCTIONS-PG-SNAPSHOT).
+  It adds no store transaction or lock across I/O. The list is kept only for an
+  in-flight load and has at most 4,096 numbers under the existing tenant limit.
+
+The `reservation_read_schedules` Rust test gates the reply after the backend reads.
+It exercises all ten orderings of the reader's two steps and the wrapper's three
+steps, for release, expiry and confirmation. This approach draws on the
+[CHESS paper on deterministic scheduling](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/osdi2008-CHESS.pdf).
+The Lean model checks the write-number rule and compares its predictions with the
+actual Rust verdicts and payloads. Run from the repository root with Lean 4.8.0.
+
+```sh
+cargo test -p server --test singleflight reservation_read_schedules -- --nocapture > recall-view.log
+lean --run crates/server/tests/lean/RecallView.lean recall-view.log
+```
 
 ## Consequences
 

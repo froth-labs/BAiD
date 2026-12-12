@@ -14,6 +14,7 @@ Status key: `[ ]` todo, `[~]` in progress, `[x]` done.
 - **Current plan:** [`docs/guard-build-plan.md`](guard-build-plan.md) (tracks, tasks and decisions since the change of direction, ADR-013). Phases 3-5 below are its acceleration track (track A).
 - **T19:** partly built and on hold on the fork's `park/t19` branch until track A resumes (`docs/handoff-t19-replay.md` there).
 - **Stale-write detection:** TG1-TG4 merged (#15, #16, #17). Contract work merged: C1 `stale_write` not retryable (#20), C2 unchecked writes (#22), C4 refusals over HTTP (#26), C3 `/metrics` (#28). The ledger-only API for store wrappers (C5, ADR-014) is done, and the LangGraph store wrapper on it (I1). TG5 is deferred.
+- Under C8, [ADR-017](adr/017-record-the-write-on-check.md) covers direct recall replies that outlive a reservation. The Rust schedule test and Lean model check the guard on that path.
 - **Open follow-ups** (no action until the trigger happens):
   - neo4rs 0.9 stable: switch (G29 option B: 0.9 drains pending replies before reusing a
     connection), then drop the `deny.toml` ignores it no longer needs (G18). With 0.9, set

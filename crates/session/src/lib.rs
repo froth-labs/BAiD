@@ -12,9 +12,9 @@ use dashmap::DashMap;
 pub mod guard;
 
 pub use guard::{
-    Ending, Expired, Ledger, Report, ReservationId, Reserved, Source, StaleWrite, WriteState,
-    ENDED_KEPT_FOR_TTLS, MAX_ENDED_PER_TENANT, MAX_PENDING_PER_TENANT, MAX_RESERVATION_ID,
-    MAX_SEEN_PER_SESSION,
+    Ending, Expired, Ledger, ReadView, Report, ReservationId, Reserved, Source, StaleWrite,
+    WriteState, ENDED_KEPT_FOR_TTLS, MAX_ENDED_PER_TENANT, MAX_PENDING_PER_TENANT,
+    MAX_RESERVATION_ID, MAX_SEEN_PER_SESSION,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +80,24 @@ impl Sessions {
         now: Instant,
     ) {
         self.guard.note_read(tenant, session, entities, at, now);
+    }
+
+    /// Snapshot the active reservations before a backend load (see [`Ledger::read_view`]).
+    pub fn read_view(&self, tenant: &TenantId, at: WriteSeq, now: Instant) -> ReadView {
+        self.guard.read_view(tenant, at, now)
+    }
+
+    /// Record the entities shown by a recall (see [`Ledger::note_read_view`]).
+    pub fn note_read_view<'a>(
+        &self,
+        tenant: &TenantId,
+        session: &SessionId,
+        entities: impl IntoIterator<Item = &'a EntityId>,
+        view: &ReadView,
+        now: Instant,
+    ) {
+        self.guard
+            .note_read_view(tenant, session, entities, view, now);
     }
 
     /// Records which entities a write by the session touched (see [`Ledger::note_write`]).

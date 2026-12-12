@@ -115,8 +115,7 @@ fn a_recall_inside_a_reservation_does_not_count_as_seeing_it() {
     recall_inside_a_reservation(false);
 }
 
-/// Case 1 with the tenant in cache bypass (G24): the recall loads without caching, and
-/// without the lock a load takes, so only recording the read under the lock holds it back.
+/// Case 1 in cache bypass (G24). The backend load still captures a ledger view.
 #[test]
 fn a_recall_inside_a_reservation_in_cache_bypass_does_not_count_as_seeing_it() {
     recall_inside_a_reservation(true);
