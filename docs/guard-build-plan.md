@@ -164,7 +164,7 @@ T19 are in `docs/build-plan.md` on the T19 branch.
 
 | ID | Goal | Touches | Depends on | Done when | Size | State |
 | --- | --- | --- | --- | --- | --- | --- |
-| A1 | T19: finish trace replay mode `off` from the T19 branch (`ReplayArgs`, `replay_cmd`, `report_cmd`) and publish a baseline | `crates/memharness`, `bench/traces/` | patch (b) | `just check` green; one `small` replay report per locality profile | M | [ ] |
+| A1 | T19: finish trace replay mode `off` from the T19 branch (`ReplayArgs`, `replay_cmd`, `report_cmd`) and publish a baseline | `crates/memharness`, `bench/traces/` | patch (b) | `just check` green; one `small` replay report per locality profile | M | [~] CLI and report verification implemented; real-time baseline pending |
 | A2 | T20: replay mode `cache-only` (BAiD's cache against `off`) | `crates/memharness` | A1 | report shows memory wait and accuracy against `off` | M | [ ] |
 | A3 | T21: telemetry (metrics, `/metrics`, tracing, OTLP) | `crates/telemetry`, `server` | C3 (its first slice) | every counter exported; dashboards read them | M | [ ] |
 | A4 | T22-T26: session window and think time, neighbour predictor, executor with deadlines, budget governor, speculative entries | `session`, `predict`, `exec`, `cache` | A2, A3 | prefetch precision and waste measured | L | [ ] |

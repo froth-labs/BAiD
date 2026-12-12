@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "tracegen": 1,
+  "name": "small-s42-v1.uniform-s1-v1",
+  "seed": 1,
+  "dataset": {
+    "name": "small-s42-v1",
+    "blake3": "13b104714478f79e7bb4d9850c9cb4187127d5b738a648e3dba56167bd88a4e5"
+  },
+  "profile": {
+    "name": "uniform",
+    "version": 1,
+    "accounts": "uniform",
+    "repeat": 0,
+    "neighbour": 0,
+    "account": 0,
+    "anywhere": 100
+  },
+  "model": {
+    "sessions": 300,
+    "steps_min": 6,
+    "steps_max": 15,
+    "recall_percent": 80,
+    "filter_percent": 50,
+    "budgets": [
+      [
+        1024,
+        80
+      ],
+      [
+        4096,
+        20
+      ]
+    ],
+    "think_ms": [
+      [
+        500,
+        999,
+        15
+      ],
+      [
+        1000,
+        1999,
+        35
+      ],
+      [
+        2000,
+        2999,
+        20
+      ],
+      [
+        3000,
+        4999,
+        15
+      ],
+      [
+        5000,
+        7999,
+        10
+      ],
+      [
+        8000,
+        10000,
+        5
+      ]
+    ],
+    "ramp_ms": 60000,
+    "max_concurrent": 32
+  },
+  "counts": {
+    "sessions": 300,
+    "steps": 3114,
+    "recalls": 2536,
+    "remembers": 578
+  },
+  "realised": {
+    "repeat_within_session_bp": 0,
+    "repeat_across_sessions_bp": 12,
+    "neighbour_moves_bp": 36,
+    "distinct_entities_mean_x100": 1055,
+    "distinct_entities_p95": 15,
+    "recalls_per_session_x100": 845,
+    "remembers_per_session_x100": 193,
+    "think_ms_p50": 2055,
+    "think_ms_p95": 8238
+  },
+  "bytes": 953201,
+  "blake3": "7be1eb73fea9fda5f34bbb80929e3ec6a4aca3ea5904169e26c04a6cb4720616"
+}

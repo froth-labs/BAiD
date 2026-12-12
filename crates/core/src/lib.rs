@@ -10,6 +10,7 @@ pub mod key;
 pub mod memory;
 pub mod predict;
 pub mod request;
+pub mod tokens;
 pub mod traits;
 pub mod types;
 pub mod units;
@@ -34,6 +35,7 @@ pub use predict::{
     Candidate, PredictionSource, QueryClass, RecallRecord, ScoredClass, SessionView, TenantStats,
 };
 pub use request::RecallRequest;
+pub use tokens::estimate_tokens;
 pub use traits::{Backend, CacheStore, Invalidator, Packer, Predictor};
 pub use types::{
     AdapterId, BackendQuery, BudgetBucket, EntityId, Filters, KeyKind, NodeId, SessionId, TenantId,

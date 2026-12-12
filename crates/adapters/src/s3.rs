@@ -138,6 +138,11 @@ struct Stored {
     as_of: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
+    /// The write's idempotency key, so a benchmark purge finds its own writes, including an
+    /// item a failed write left without its idempotency marker (G32). Absent on items
+    /// written before T19 and on writes without a key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    idempotency_key: Option<String>,
 }
 
 /// An S3-backed memory backend.
@@ -447,6 +452,7 @@ impl S3Backend {
             labels: fact.labels.clone(),
             as_of: fact.as_of,
             created_at: OffsetDateTime::now_utc(),
+            idempotency_key: fact.idempotency_key.clone(),
         };
         let body =
             serde_json::to_vec(&stored).map_err(|e| BackendError::Rejected(e.to_string()))?;
@@ -481,6 +487,96 @@ impl S3Backend {
             entities: fact.entities.clone(),
             version: None,
         })
+    }
+}
+
+/// Memories read per step by [`S3Backend::purge`].
+#[cfg(feature = "harness")]
+const PURGE_CHUNK: usize = 256;
+
+/// Benchmark-only operations (G32); see `purge.rs`.
+#[cfg(feature = "harness")]
+impl S3Backend {
+    /// Deletes the memories of `tenant` whose stored idempotency key starts with the guard's
+    /// prefix, with their entity markers and idempotency marker. It reads every memory of the
+    /// tenant: a write that failed after storing its item leaves no idempotency marker, and
+    /// its retry stores a second item, so the markers alone would miss such orphans. The
+    /// markers go first and the item last, so an interrupted purge leaves the item listed
+    /// and the next purge finds it again. Refused before anything is read unless the guard
+    /// admits `tenant`.
+    pub async fn purge(
+        &self,
+        guard: &crate::PurgeGuard,
+        t: &TenantId,
+    ) -> Result<crate::PurgeReport, crate::PurgeError> {
+        guard.admit(t)?;
+        let ids: Vec<String> = self
+            .bounded(self.list_names(&self.items_prefix(t), usize::MAX))
+            .await?
+            .into_iter()
+            .filter_map(|name| name.strip_suffix(".json").map(str::to_owned))
+            .collect();
+        let mut report = crate::PurgeReport::default();
+        for chunk in ids.chunks(PURGE_CHUNK) {
+            let stored = self.bounded(self.load(t, chunk)).await?;
+            report.scanned += stored.len() as u64;
+            for s in stored {
+                if !guard.owns(s.idempotency_key.as_deref()) {
+                    continue;
+                }
+                let mut paths: Vec<Path> = s
+                    .entities
+                    .iter()
+                    .map(|e| self.marker_path(t, e, &s.id))
+                    .collect();
+                if let Some(key) = &s.idempotency_key {
+                    paths.push(self.idem_path(t, key));
+                }
+                self.bounded(self.delete_all(paths)).await?;
+                self.bounded(self.delete_all(vec![self.item_path(t, &s.id)]))
+                    .await?;
+                report.deleted += 1;
+            }
+        }
+        Ok(report)
+    }
+
+    /// The memories and distinct entity marker prefixes `tenant` holds.
+    pub async fn counts(&self, t: &TenantId) -> Result<crate::StoredCounts, BackendError> {
+        let memories = self
+            .bounded(async {
+                self.store
+                    .list(Some(&self.items_prefix(t)))
+                    .map_err(map_err)
+                    .try_fold(0u64, |n, _| async move { Ok(n + 1) })
+                    .await
+            })
+            .await?;
+        let entities = self
+            .bounded(async {
+                self.store
+                    .list_with_delimiter(Some(&Path::from(format!("{}entities/", self.root(t)))))
+                    .await
+                    .map(|r| r.common_prefixes.len() as u64)
+                    .map_err(map_err)
+            })
+            .await?;
+        Ok(crate::StoredCounts { memories, entities })
+    }
+
+    /// Deletes objects; one already gone counts as deleted.
+    async fn delete_all(&self, paths: Vec<Path>) -> Result<(), BackendError> {
+        stream::iter(paths)
+            .map(|p| async move {
+                match self.store.delete(&p).await {
+                    Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
+                    Err(e) => Err(map_err(e)),
+                }
+            })
+            .buffer_unordered(FETCH_CONCURRENCY)
+            .try_collect::<Vec<()>>()
+            .await
+            .map(|_| ())
     }
 }
 
@@ -643,5 +739,16 @@ mod tests {
         };
         let s = format!("{c:?}");
         assert!(!s.contains("hunter2") && !s.contains("AKIA"), "{s}");
+    }
+
+    #[test]
+    fn items_written_before_the_key_field_still_read() {
+        let old = r#"{"v":1,"id":"x","text":"t","entities":["a"],"labels":[],"as_of":null,"created_at":"2026-01-01T00:00:00Z"}"#;
+        let s: Stored = serde_json::from_str(old).unwrap();
+        assert_eq!(s.idempotency_key, None);
+        // A write without a key keeps the old shape.
+        assert!(!serde_json::to_string(&s)
+            .unwrap()
+            .contains("idempotency_key"));
     }
 }

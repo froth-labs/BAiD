@@ -78,6 +78,12 @@ pub struct Weighted {
 /// Numerator of the power-law weights: rank `k` (1-based) weighs `ZIPF_SCALE / k`.
 const ZIPF_SCALE: u64 = 1 << 40;
 
+/// The weights behind [`Weighted::zipf`], rank 1 first, for callers that drop some ranks.
+pub fn zipf_weights(n: usize, floor_per_mille: u64) -> Vec<u64> {
+    let floor = ZIPF_SCALE / 1000 * floor_per_mille;
+    (1..=n as u64).map(|k| ZIPF_SCALE / k + floor).collect()
+}
+
 impl Weighted {
     /// A table from explicit weights. At least one weight must be non-zero.
     pub fn new(weights: impl IntoIterator<Item = u64>) -> Self {
@@ -97,8 +103,7 @@ impl Weighted {
     /// `floor_per_mille` thousandths of rank 1's weight on every rank, so the tail is never
     /// empty. Integer division only.
     pub fn zipf(n: usize, floor_per_mille: u64) -> Self {
-        let floor = ZIPF_SCALE / 1000 * floor_per_mille;
-        Weighted::new((1..=n as u64).map(|k| ZIPF_SCALE / k + floor))
+        Weighted::new(zipf_weights(n, floor_per_mille))
     }
 
     /// Draws an index.

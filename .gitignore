@@ -9,6 +9,8 @@ bench/raw/
 # Datasets are regenerated from their seed; only each manifest.json is committed (G28)
 bench/datasets/*/memories.jsonl
 bench/datasets/*/memories.jsonl.tmp
+bench/traces/*/trace.jsonl
+bench/traces/*/trace.jsonl.tmp
 
 # Logs
 *.log

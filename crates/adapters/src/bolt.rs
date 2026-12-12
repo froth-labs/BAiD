@@ -807,6 +807,114 @@ impl BoltBackend {
     }
 }
 
+/// Trace writes deleted per transaction by [`BoltBackend::purge`].
+#[cfg(feature = "harness")]
+const PURGE_BATCH: i64 = 1_000;
+
+#[cfg(feature = "harness")]
+const PURGE: &str = "
+    MATCH (m:BaidMemory {tenant: $tenant})
+    WHERE m.idempotency_key STARTS WITH $prefix
+    WITH m LIMIT $batch
+    DETACH DELETE m
+    RETURN count(*) AS deleted";
+
+#[cfg(feature = "harness")]
+const COUNT_MEMORIES: &str = "MATCH (m:BaidMemory {tenant: $tenant}) RETURN count(m) AS n";
+
+#[cfg(feature = "harness")]
+const COUNT_ENTITIES: &str = "MATCH (e:BaidEntity {tenant: $tenant}) RETURN count(e) AS n";
+
+#[cfg(feature = "harness")]
+const SERVER_COMPONENTS: &str =
+    "CALL dbms.components() YIELD name, versions, edition RETURN name, versions, edition";
+
+#[cfg(feature = "harness")]
+const SERVER_SETTINGS: &str = "SHOW SETTINGS YIELD name, value
+    WHERE name IN ['server.memory.pagecache.size', 'server.memory.heap.max_size',
+                   'server.memory.heap.initial_size', 'db.transaction.timeout']
+    RETURN name, value ORDER BY name";
+
+/// Benchmark-only operations (G32); see `purge.rs`.
+#[cfg(feature = "harness")]
+impl BoltBackend {
+    /// Deletes the memories of `tenant` whose idempotency key starts with the guard's
+    /// prefix, with their `MENTIONS` edges. Entity nodes stay: trace writes mention only
+    /// entities the dataset already has. A Bolt write is one transaction, so there are no
+    /// half-written memories to find. Refused before anything is sent unless the guard
+    /// admits `tenant`.
+    pub async fn purge(
+        &self,
+        guard: &crate::PurgeGuard,
+        tenant: &TenantId,
+    ) -> Result<crate::PurgeReport, crate::PurgeError> {
+        guard.admit(tenant)?;
+        self.ensure_schema(tenant).await?;
+        let mut report = crate::PurgeReport::default();
+        loop {
+            let rows = self
+                .tx_rows(
+                    Some(tenant),
+                    query(PURGE)
+                        .param("tenant", tenant.as_str())
+                        .param("prefix", guard.prefix())
+                        .param("batch", PURGE_BATCH),
+                )
+                .await?;
+            let n = one_count(&rows, "deleted")?;
+            report.deleted += n;
+            report.scanned += n;
+            if n < PURGE_BATCH as u64 {
+                return Ok(report);
+            }
+        }
+    }
+
+    /// The server's version and the settings a benchmark report records (G31): page cache,
+    /// heap and `db.transaction.timeout`. Read-only.
+    pub async fn server_info(&self) -> Result<Vec<(String, String)>, BackendError> {
+        let mut out = Vec::new();
+        for row in self.tx_rows(None, query(SERVER_COMPONENTS)).await? {
+            let name: String = row.get("name").map_err(de_err)?;
+            let versions: Vec<String> = row.get("versions").map_err(de_err)?;
+            let edition: String = row.get("edition").map_err(de_err)?;
+            out.push((name, format!("{} {edition}", versions.join(", "))));
+        }
+        for row in self.tx_rows(None, query(SERVER_SETTINGS)).await? {
+            out.push((
+                row.get("name").map_err(de_err)?,
+                row.get("value").map_err(de_err)?,
+            ));
+        }
+        Ok(out)
+    }
+
+    /// The memories and entity nodes `tenant` holds.
+    pub async fn counts(&self, tenant: &TenantId) -> Result<crate::StoredCounts, BackendError> {
+        self.ensure_schema(tenant).await?;
+        let count = |cypher: &'static str| async move {
+            let rows = self
+                .tx_rows(Some(tenant), query(cypher).param("tenant", tenant.as_str()))
+                .await?;
+            one_count(&rows, "n")
+        };
+        Ok(crate::StoredCounts {
+            memories: count(COUNT_MEMORIES).await?,
+            entities: count(COUNT_ENTITIES).await?,
+        })
+    }
+}
+
+/// The single non-negative count `column` of a one-row result.
+#[cfg(feature = "harness")]
+fn one_count(rows: &[neo4rs::Row], column: &str) -> Result<u64, BackendError> {
+    let row = rows
+        .first()
+        .ok_or_else(|| BackendError::Unavailable("count returned no row".into()))?;
+    let n: i64 = row.get(column).map_err(de_err)?;
+    u64::try_from(n).map_err(|_| BackendError::Rejected(format!("negative count {n}")))
+}
+
 #[async_trait]
 impl Backend for BoltBackend {
     fn id(&self) -> AdapterId {

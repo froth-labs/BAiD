@@ -36,6 +36,17 @@ const LAYERS: &[(&str, u8)] = &[
 /// Same-layer edges that are allowed: the invalidator bumps versions owned by the cache.
 const SAME_LAYER_OK: &[(&str, &str)] = &[("invalidate", "cache")];
 
+/// Cargo features only some crates may enable on a dependency: (dependency, feature,
+/// allowed crates). `adapters/harness` deletes benchmark writes (G32); BAiD never needs it.
+const RESTRICTED_FEATURES: &[(&str, &str, &[&str])] = &[("adapters", "harness", &["memharness"])];
+
+/// Names only these crates' sources may contain: the purge API (G32). Cargo unifies features
+/// in a workspace build, so the feature alone would not stop the server from calling it.
+const RESTRICTED_NAMES: &[(&str, &[&str])] = &[
+    ("PurgeGuard", &["adapters", "memharness"]),
+    (".purge(", &["adapters", "memharness"]),
+];
+
 /// Crates that perform network or disk I/O.
 const IO_CRATES: &[&str] = &[
     "tokio",
@@ -104,6 +115,9 @@ struct Dependency {
     name: String,
     /// `None` for normal, `Some("dev")`, `Some("build")`.
     kind: Option<String>,
+    /// Features enabled on the dependency.
+    #[serde(default)]
+    features: Vec<String>,
 }
 
 fn layer_of(name: &str) -> Option<u8> {
@@ -152,6 +166,18 @@ fn check_layers(meta: &Metadata) -> Vec<String> {
             // Tests may use an async runtime even where the library may not.
             if !is_dev && bans.contains(&dep.name.as_str()) {
                 errors.push(format!("{} must not depend on {}", pkg.name, dep.name));
+            }
+            for (d, feature, allowed) in RESTRICTED_FEATURES {
+                if dep.name == *d
+                    && dep.features.iter().any(|f| f == feature)
+                    && !allowed.contains(&pkg.name.as_str())
+                {
+                    errors.push(format!(
+                        "{} enables {d}/{feature}, which only {} may enable",
+                        pkg.name,
+                        allowed.join(", ")
+                    ));
+                }
             }
         }
     }
@@ -248,6 +274,50 @@ fn check_spawns(root: &Path) -> Vec<String> {
     errors
 }
 
+/// Files under `crates/` that name a restricted API outside the crates allowed to.
+fn check_restricted_names(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    rust_files(&root.join("crates"), &mut files);
+    files.sort();
+    let mut errors = Vec::new();
+    for f in files {
+        let krate = f
+            .strip_prefix(root.join("crates"))
+            .ok()
+            .and_then(|p| p.components().next())
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Ok(src) = std::fs::read_to_string(&f) else {
+            errors.push(format!("{}: unreadable", f.display()));
+            continue;
+        };
+        errors.extend(
+            restricted_names_in(&krate, &src)
+                .into_iter()
+                .map(|(line, name)| {
+                    format!(
+                        "{}:{line}: `{name}` may be used only in its allowed crates",
+                        f.display()
+                    )
+                }),
+        );
+    }
+    errors
+}
+
+/// `(line, name)` for each restricted name in `src` of crate directory `krate`.
+fn restricted_names_in(krate: &str, src: &str) -> Vec<(usize, &'static str)> {
+    let mut found = Vec::new();
+    for (i, line) in src.lines().enumerate() {
+        for (name, allowed) in RESTRICTED_NAMES {
+            if line.contains(name) && !allowed.contains(&krate) {
+                found.push((i + 1, *name));
+            }
+        }
+    }
+    found
+}
+
 // ---------------------------------------------------------------------------------------
 
 fn workspace_root() -> PathBuf {
@@ -272,7 +342,11 @@ fn report(name: &str, errors: &[String]) -> bool {
 fn main() -> ExitCode {
     let cmd = std::env::args().nth(1).unwrap_or_else(|| "all".into());
     let run_layers = || match cargo_metadata() {
-        Ok(m) => report("layers", &check_layers(&m)),
+        Ok(m) => {
+            let mut errors = check_layers(&m);
+            errors.extend(check_restricted_names(&workspace_root()));
+            report("layers", &errors)
+        }
         Err(e) => report("layers", &[e]),
     };
     let run_spawns = || report("spawns", &check_spawns(&workspace_root()));
@@ -315,6 +389,7 @@ mod tests {
                         .map(|(d, k)| Dependency {
                             name: d.to_string(),
                             kind: k.map(String::from),
+                            features: Vec::new(),
                         })
                         .collect(),
                 })
@@ -388,5 +463,48 @@ mod tests {
     #[test]
     fn real_workspace_passes() {
         assert_eq!(check_spawns(&workspace_root()), Vec::<String>::new());
+        assert_eq!(
+            check_restricted_names(&workspace_root()),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn only_memharness_may_enable_the_harness_feature() {
+        let with = |pkg: &str, features: &[&str]| Metadata {
+            workspace_members: vec![format!("id-{pkg}")],
+            packages: vec![Package {
+                id: format!("id-{pkg}"),
+                name: pkg.into(),
+                dependencies: vec![Dependency {
+                    name: "adapters".into(),
+                    kind: None,
+                    features: features.iter().map(|f| f.to_string()).collect(),
+                }],
+            }],
+        };
+        assert_eq!(
+            check_layers(&with("memharness", &["harness"])),
+            Vec::<String>::new()
+        );
+        assert_eq!(check_layers(&with("server", &[])), Vec::<String>::new());
+        assert_eq!(
+            check_layers(&with("server", &["harness"])),
+            ["server enables adapters/harness, which only memharness may enable"]
+        );
+    }
+
+    #[test]
+    fn the_purge_api_is_named_only_in_adapters_and_memharness() {
+        let src = "let g = PurgeGuard::new(p, &ts)?;
+backend.purge(&g, &t).await?;
+";
+        assert_eq!(
+            restricted_names_in("server", src),
+            [(1, "PurgeGuard"), (2, ".purge(")]
+        );
+        assert!(restricted_names_in("memharness", src).is_empty());
+        assert!(restricted_names_in("adapters", src).is_empty());
+        assert!(restricted_names_in("server", "cache.flush(scope)").is_empty());
     }
 }

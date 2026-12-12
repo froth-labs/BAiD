@@ -43,9 +43,9 @@ pub const GENERATOR_VERSION: u32 = 1;
 pub const FORMAT_VERSION: u32 = 1;
 
 /// First `as_of`: 2025-05-01T00:00:00Z.
-const EPOCH_START: i64 = 1_746_057_600;
+pub const EPOCH_START: i64 = 1_746_057_600;
 /// `as_of` values spread over 548 days (about 18 months).
-const SPAN_SECS: i64 = 548 * 86_400;
+pub const SPAN_SECS: i64 = 548 * 86_400;
 
 /// Size presets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
@@ -189,16 +189,20 @@ pub const TOPICS: [&str; 40] = [
     "invoicing",
     "throttling",
 ];
-const STATES: [&str; 5] = ["on track", "delayed", "blocked", "done", "under review"];
-const VERBS: [&str; 5] = ["approve", "postpone", "expand", "cancel", "revisit"];
-const PREFS: [&str; 5] = [
+/// Work states (status memories).
+pub const STATES: [&str; 5] = ["on track", "delayed", "blocked", "done", "under review"];
+/// Decision verbs.
+pub const VERBS: [&str; 5] = ["approve", "postpone", "expand", "cancel", "revisit"];
+/// Communication preferences.
+pub const PREFS: [&str; 5] = [
     "email updates",
     "weekly calls",
     "short summaries",
     "written reports",
     "quarterly reviews",
 ];
-const MONTHS: [&str; 12] = [
+/// Months (plan milestones).
+pub const MONTHS: [&str; 12] = [
     "january",
     "february",
     "march",
@@ -214,7 +218,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Kinds of memory, with their weights; the kind is also the memory's label.
-const KINDS: [(&str, u64); 6] = [
+pub const KINDS: [(&str, u64); 6] = [
     ("status", 30),
     ("issue", 25),
     ("decision", 15),
@@ -284,7 +288,8 @@ fn name(mut i: u64, syllables: u32) -> String {
     s
 }
 
-fn capitalised(s: &str) -> String {
+/// `s` with its first letter in upper case, as texts write names.
+pub fn capitalised(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_ascii_uppercase().to_string() + c.as_str(),
@@ -294,6 +299,18 @@ fn capitalised(s: &str) -> String {
 
 fn entity(s: String) -> EntityId {
     EntityId::new(s).expect("generated entity ids are valid")
+}
+
+/// Floor of the account activity power law, in thousandths of the top account's weight.
+pub const ACCOUNT_FLOOR_PER_MILLE: u64 = 5;
+/// Floor of the topic power law, likewise.
+pub const TOPIC_FLOOR_PER_MILLE: u64 = 20;
+
+/// The name of the account with activity rank `i` (0 is the most active): three syllables.
+/// An odd multiplier mod 32^3 is a permutation, so names stay unique but do not start
+/// "kakaka", "lokaka", ...
+pub fn account_name(i: u64) -> String {
+    name((i * 7_919 + 12_345) % 32_768, 3)
 }
 
 /// A named entity: its id and how texts mention it.
@@ -325,11 +342,9 @@ struct World {
 
 impl World {
     fn new(shape: &Shape, rng: &mut SplitMix64) -> World {
-        // Odd multiplier mod 32^3: a permutation, so names stay unique but do not start
-        // "kakaka", "lokaka", ...
         let accounts = (0..u64::from(shape.accounts))
             .map(|i| {
-                let n = name((i * 7_919 + 12_345) % 32_768, 3);
+                let n = account_name(i);
                 let people = (0..rng.range(3, 6))
                     .map(|_| *rng.pick(&FIRST_NAMES))
                     .collect::<std::collections::BTreeSet<_>>()
@@ -378,9 +393,9 @@ impl World {
             accounts,
             products,
             teams,
-            activity: Weighted::zipf(shape.accounts as usize, 5),
+            activity: Weighted::zipf(shape.accounts as usize, ACCOUNT_FLOOR_PER_MILLE),
             product_pop: Weighted::zipf(shape.products as usize, 10),
-            topics: Weighted::zipf(TOPICS.len(), 20),
+            topics: Weighted::zipf(TOPICS.len(), TOPIC_FLOOR_PER_MILLE),
             kinds: Weighted::new(KINDS.iter().map(|(_, w)| *w)),
             next_ticket: 1_000,
         }
@@ -551,15 +566,23 @@ pub fn generate(
     Ok(entities)
 }
 
-/// Writes rows as JSONL while hashing them.
-struct HashingWriter<W> {
-    inner: W,
-    hasher: blake3::Hasher,
-    bytes: u64,
+/// Writes rows as JSONL while hashing them (datasets and traces).
+pub(crate) struct HashingWriter<W> {
+    pub(crate) inner: W,
+    pub(crate) hasher: blake3::Hasher,
+    pub(crate) bytes: u64,
 }
 
 impl<W: Write> HashingWriter<W> {
-    fn line(&mut self, row: &Row) -> io::Result<()> {
+    pub(crate) fn new(inner: W) -> Self {
+        HashingWriter {
+            inner,
+            hasher: blake3::Hasher::new(),
+            bytes: 0,
+        }
+    }
+
+    pub(crate) fn line(&mut self, row: &impl Serialize) -> io::Result<()> {
         let mut buf = serde_json::to_vec(row).map_err(io::Error::other)?;
         buf.push(b'\n');
         self.hasher.update(&buf);
@@ -572,11 +595,7 @@ impl<W: Write> HashingWriter<W> {
 pub fn write_rows(scale: Scale, seed: u64, out: impl Write) -> io::Result<Manifest> {
     let shape = scale.shape();
     let name = dataset_name(scale, seed);
-    let mut w = HashingWriter {
-        inner: out,
-        hasher: blake3::Hasher::new(),
-        bytes: 0,
-    };
+    let mut w = HashingWriter::new(out);
     let entities = generate(scale, seed, |row| w.line(&row))?;
     w.inner.flush()?;
     Ok(Manifest {

@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "tracegen": 1,
+  "name": "small-s42-v1.medium-s1-v1",
+  "seed": 1,
+  "dataset": {
+    "name": "small-s42-v1",
+    "blake3": "13b104714478f79e7bb4d9850c9cb4187127d5b738a648e3dba56167bd88a4e5"
+  },
+  "profile": {
+    "name": "medium",
+    "version": 1,
+    "accounts": "popularity",
+    "repeat": 25,
+    "neighbour": 50,
+    "account": 25,
+    "anywhere": 0
+  },
+  "model": {
+    "sessions": 300,
+    "steps_min": 6,
+    "steps_max": 15,
+    "recall_percent": 80,
+    "filter_percent": 50,
+    "budgets": [
+      [
+        1024,
+        80
+      ],
+      [
+        4096,
+        20
+      ]
+    ],
+    "think_ms": [
+      [
+        500,
+        999,
+        15
+      ],
+      [
+        1000,
+        1999,
+        35
+      ],
+      [
+        2000,
+        2999,
+        20
+      ],
+      [
+        3000,
+        4999,
+        15
+      ],
+      [
+        5000,
+        7999,
+        10
+      ],
+      [
+        8000,
+        10000,
+        5
+      ]
+    ],
+    "ramp_ms": 60000,
+    "max_concurrent": 32
+  },
+  "counts": {
+    "sessions": 300,
+    "steps": 3114,
+    "recalls": 2536,
+    "remembers": 578
+  },
+  "realised": {
+    "repeat_within_session_bp": 2216,
+    "repeat_across_sessions_bp": 51,
+    "neighbour_moves_bp": 6480,
+    "distinct_entities_mean_x100": 725,
+    "distinct_entities_p95": 11,
+    "recalls_per_session_x100": 845,
+    "remembers_per_session_x100": 193,
+    "think_ms_p50": 2055,
+    "think_ms_p95": 8238
+  },
+  "bytes": 943981,
+  "blake3": "1d85c8acdbaf5c924cf790d36e330b46a271f93cc54fe55e2e58b1b96ce1226c"
+}

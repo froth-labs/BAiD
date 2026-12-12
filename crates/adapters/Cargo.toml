@@ -6,6 +6,11 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Benchmark-only operations for memharness (G32): purge a trace's writes, count a tenant.
+# Not on the Backend trait; `cargo xtask layers` allows only memharness to enable it.
+harness = []
+
 [dependencies]
 async-trait.workspace = true
 baid-core.workspace = true
