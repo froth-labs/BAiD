@@ -44,13 +44,13 @@ Size: **S** fits in part of a session, **M** about one session, **L** several.
 | 13 | **ADR-017, record the write on check** (owner, 2026-12-03): the wrapper-mode window between a passing check and the write's report is the main gap left in protect mode (I3: 19-32 of 100 updates lost at 0-40 ms think times, 2-7 at 400 ms). An ADR decides how to close it (an opt-in reservation on check, or version tokens checked at report time); it is written after S7 and built later, tested against a real BAiD in CI. |
 | 14 | **After C8** (owner, 2026-12-09): a `remember` the backend rejects keeps its assumed write; restoring the previous writer is not built (the cost is one needless refusal and re-read, and a rollback could undo a teammate's write recorded in between). It is counted (`baid_remembers_rejected_total`) and documented in ADR-017; if the count shows it is common, restoring is reconsidered. Two write numbers per `remember` are accepted and documented. The reservation counters get a `source` label (`wrapper`, `proxy`) so the wrapper numbers keep their meaning. The two `openapi.yaml` description edits proposed in #64 are approved. |
 
-## Where things stand (2026-12-18)
+## Where things stand (2026-12-18, T28 updated 2027-01-02)
 
 - Memory safety is built: stale-write detection TG1-TG4 (#15-#17), C1-C9, the Python SDK and
   LangGraph wrapper (S0-S9, I1-I5), the audit log (P1), the MCP server (P3), the overhead
   benchmark (P4), and "why" and "undo" (P5-P8, #109-#118). TG5/I2 stay deferred.
 - Track A: T19-T27 are done (#107, #119, #120, #122, #124, #127, #128, #130, #141).
-  T27 covers batched reads (#146). [T28 replay](../bench/reports/t28-prefetch.md) cut the wait by 50% on one of four profiles (#150). The target is now per profile and the rerun is open (#186).
+  T27 covers batched reads (#146). [T28 replay](../bench/reports/t28-prefetch.md) cut the wait by 50% on one of four profiles (#150). The [January 2027 rerun](../bench/reports/t28-rerun/README.md) passed only uniform under the per-profile goals. Low, medium and high exceeded their p50 limits by 231.5665, 104.109 and 84.074 ms respectively. Sleep interrupted low-prefetch and medium-off. T28 stays open (#186).
 - Fork `main` is level with upstream. `park/t19` and `backup/main-2026-11-28` keep old work.
 
 ## ADR numbers
@@ -172,7 +172,7 @@ T19 are in `docs/build-plan.md` on the T19 branch.
 | A2 | T20: replay mode `cache-only` (BAiD's cache against `off`) | `crates/memharness` | A1 | report shows memory wait and accuracy against `off` | M | [x] paired replay and Lean verification |
 | A3 | T21: telemetry (metrics, `/metrics`, tracing, OTLP) | `crates/telemetry`, `server` | C3 (its first slice) | every counter exported; dashboards read them | M | [x] Prometheus, operation spans, OTLP/gRPC and engine dashboard |
 | A4 | T22-T26: session window and think time, neighbour predictor, executor with deadlines, budget governor, speculative entries | `session`, `predict`, `exec`, `cache` | A2, A3 | prefetch precision and waste measured | L | [x] T22 session window (#122), T23 neighbour predictor (#124), T24 executor (#127, #128), T25 budget governor (#130) and T26 fill outcomes (#141) |
-| A5 | T27-T28: batched reads (Bolt `UNWIND`, S3 coalescing); replay mode `prefetch`, target: median memory wait cut by at least 50% on low, medium and high, at most 10% worse on uniform | `adapters`, `memharness` | A4 | report across all four locality profiles | L | [~] T27 reads implemented (#146). [T28 measurements](../bench/reports/t28-prefetch.md) show zero promoted fills and predate T30, T31 and #182. The rerun against the per-profile target is open (#186). |
+| A5 | T27-T28: batched reads (Bolt `UNWIND`, S3 coalescing); replay mode `prefetch`, target: median memory wait cut by at least 50% on low, medium and high, at most 10% worse on uniform | `adapters`, `memharness` | A4 | report across all four locality profiles | L | [~] T27 reads implemented (#146). [T28 rerun](../bench/reports/t28-rerun/README.md) used 3,424 of 62,123 fills. Uniform passed. Low was 43.34% slower than off. Medium and high cut wait by 13.07% and 17.81%, short of 50%. Sleep affected low and medium. Open (#186). |
 | A6 | T29-T31: ranked packing with dedupe and tiktoken counts; transition and popularity predictors; partial hits | `pack`, `predict` | A5 | tokens per task measured against `off` | L | [x] [T29 measured](../bench/reports/t29/README.md) (#166), T30 predictors (#168, #169) and T31 partial hits (#171, #172, #173) |
 | A7 | T36: NVMe tier | `cache` | A2 | hit rate and latency with the disk tier | M | [~] Tested mixed replay and a read-only working set larger than RAM. See [configuration and hit counter](../README.md#optional-nvme-cache). Performance acceptance is open (T36 in `build-plan.md`). |
 
