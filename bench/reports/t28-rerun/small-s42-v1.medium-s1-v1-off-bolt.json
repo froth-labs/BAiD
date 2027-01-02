@@ -1,0 +1,492 @@
+{
+  "header": {
+    "format": 1,
+    "mode": "off",
+    "target": "bolt",
+    "git_rev": "d9720b8c0e7afcd907f8c6534552a70429298a41",
+    "git_dirty": false,
+    "os": "macos aarch64",
+    "started_at": "2027-01-02T01:36:05.6369Z",
+    "backend": [
+      [
+        "version",
+        "5.26.35"
+      ]
+    ],
+    "client": [
+      [
+        "deadline",
+        "30 s"
+      ],
+      [
+        "driver timeout",
+        "10 s"
+      ]
+    ],
+    "dataset": {
+      "name": "small-s42-v1",
+      "blake3": "13b104714478f79e7bb4d9850c9cb4187127d5b738a648e3dba56167bd88a4e5"
+    },
+    "trace": {
+      "name": "small-s42-v1.medium-s1-v1",
+      "blake3": "1d85c8acdbaf5c924cf790d36e330b46a271f93cc54fe55e2e58b1b96ce1226c"
+    },
+    "profile": {
+      "name": "medium",
+      "version": 1,
+      "accounts": "popularity",
+      "repeat": 25,
+      "neighbour": 50,
+      "account": 25,
+      "anywhere": 0
+    },
+    "realised": {
+      "repeat_within_session_bp": 2216,
+      "repeat_across_sessions_bp": 51,
+      "neighbour_moves_bp": 6480,
+      "distinct_entities_mean_x100": 725,
+      "distinct_entities_p95": 11,
+      "recalls_per_session_x100": 845,
+      "remembers_per_session_x100": 193,
+      "think_ms_p50": 2055,
+      "think_ms_p95": 8238
+    },
+    "runs": 3,
+    "warmup": true,
+    "time_scale_permille": 1000,
+    "max_concurrent": 32,
+    "assumptions": [
+      "Mode `off`: the agent calls the backend itself, through the adapters and `Resilient` with BAiD's defaults, sending exactly the query BAiD sends on a miss (`RecallRequest::backend_query`). BAiD is not involved.",
+      "Backend caches are warm: one full pass of the trace ran first and was discarded.",
+      "BAiD's cache is not involved in mode `off`; in later modes it is cold at the start of every run.",
+      "Before every run the trace's own writes were purged and each tenant's memory and entity counts were checked against the dataset (G32).",
+      "Sessions start uniformly over the trace's ramp, at most 32 at once; a session past the cap waits. Each awaits every call, as an agent would.",
+      "Think time is slept in real time.",
+      "Tokens count ordinary `cl100k_base` tokens separately for every item returned, with no packing or chat framing (G33).",
+      "Percentiles are nearest-rank over integer microseconds; `memharness report --check` recomputes this report from the raw files."
+    ],
+    "not_for_publication": [],
+    "raw": [
+      "raw/small-s42-v1.medium-s1-v1-off-bolt/1798853765636900000/run-0.jsonl",
+      "raw/small-s42-v1.medium-s1-v1-off-bolt/1798853765636900000/run-1.jsonl",
+      "raw/small-s42-v1.medium-s1-v1-off-bolt/1798853765636900000/run-2.jsonl",
+      "raw/small-s42-v1.medium-s1-v1-off-bolt/1798853765636900000/run-3.jsonl"
+    ]
+  },
+  "warmup": {
+    "run": 0,
+    "tasks": 300,
+    "recalls": 2536,
+    "remembers": 578,
+    "errors": 0,
+    "memory_wait_us": {
+      "p50": 363084,
+      "p95": 4690925,
+      "mean": 840122
+    },
+    "recall_wait_us": {
+      "p50": 326770,
+      "p95": 2689078,
+      "mean": 612280
+    },
+    "tokens": {
+      "p50": 4052,
+      "p95": 8899,
+      "mean": 4426
+    },
+    "backend_calls": {
+      "p50": 10,
+      "p95": 15,
+      "mean": 10
+    },
+    "errors_per_task": {
+      "p50": 0,
+      "p95": 0,
+      "mean": 0
+    },
+    "recall_latency_us": {
+      "p50": 31184,
+      "p95": 187710,
+      "p99": 1134786
+    },
+    "remember_latency_us": {
+      "p50": 11199,
+      "p95": 134377,
+      "p99": 4806980
+    },
+    "max_start_delay_us": 217391711,
+    "wall_ms": 329985
+  },
+  "runs": [
+    {
+      "run": 1,
+      "tasks": 300,
+      "recalls": 2536,
+      "remembers": 578,
+      "errors": 0,
+      "memory_wait_us": {
+        "p50": 291759,
+        "p95": 531219,
+        "mean": 313506
+      },
+      "recall_wait_us": {
+        "p50": 268930,
+        "p95": 495731,
+        "mean": 286860
+      },
+      "tokens": {
+        "p50": 4052,
+        "p95": 8899,
+        "mean": 4426
+      },
+      "backend_calls": {
+        "p50": 10,
+        "p95": 15,
+        "mean": 10
+      },
+      "errors_per_task": {
+        "p50": 0,
+        "p95": 0,
+        "mean": 0
+      },
+      "recall_latency_us": {
+        "p50": 29790,
+        "p95": 71686,
+        "p99": 95092
+      },
+      "remember_latency_us": {
+        "p50": 11111,
+        "p95": 28815,
+        "p99": 50492
+      },
+      "max_start_delay_us": 212388056,
+      "wall_ms": 325504
+    },
+    {
+      "run": 2,
+      "tasks": 300,
+      "recalls": 2536,
+      "remembers": 578,
+      "errors": 0,
+      "memory_wait_us": {
+        "p50": 281910,
+        "p95": 482101,
+        "mean": 293822
+      },
+      "recall_wait_us": {
+        "p50": 255200,
+        "p95": 455262,
+        "mean": 269027
+      },
+      "tokens": {
+        "p50": 4052,
+        "p95": 8899,
+        "mean": 4426
+      },
+      "backend_calls": {
+        "p50": 10,
+        "p95": 15,
+        "mean": 10
+      },
+      "errors_per_task": {
+        "p50": 0,
+        "p95": 0,
+        "mean": 0
+      },
+      "recall_latency_us": {
+        "p50": 27718,
+        "p95": 65103,
+        "p99": 89838
+      },
+      "remember_latency_us": {
+        "p50": 11150,
+        "p95": 25622,
+        "p99": 36323
+      },
+      "max_start_delay_us": 212096791,
+      "wall_ms": 325191
+    },
+    {
+      "run": 3,
+      "tasks": 300,
+      "recalls": 2536,
+      "remembers": 578,
+      "errors": 0,
+      "memory_wait_us": {
+        "p50": 266979,
+        "p95": 466472,
+        "mean": 282097
+      },
+      "recall_wait_us": {
+        "p50": 241956,
+        "p95": 443079,
+        "mean": 257872
+      },
+      "tokens": {
+        "p50": 4052,
+        "p95": 8899,
+        "mean": 4426
+      },
+      "backend_calls": {
+        "p50": 10,
+        "p95": 15,
+        "mean": 10
+      },
+      "errors_per_task": {
+        "p50": 0,
+        "p95": 0,
+        "mean": 0
+      },
+      "recall_latency_us": {
+        "p50": 26654,
+        "p95": 63398,
+        "p99": 88527
+      },
+      "remember_latency_us": {
+        "p50": 10354,
+        "p95": 25589,
+        "p99": 34764
+      },
+      "max_start_delay_us": 211882235,
+      "wall_ms": 324901
+    }
+  ],
+  "spread": [
+    {
+      "metric": "memory wait per task, p50",
+      "unit": "us",
+      "median": 281910,
+      "min": 266979,
+      "max": 291759,
+      "runs": [
+        291759,
+        281910,
+        266979
+      ]
+    },
+    {
+      "metric": "memory wait per task, p95",
+      "unit": "us",
+      "median": 482101,
+      "min": 466472,
+      "max": 531219,
+      "runs": [
+        531219,
+        482101,
+        466472
+      ]
+    },
+    {
+      "metric": "memory wait per task, mean",
+      "unit": "us",
+      "median": 293822,
+      "min": 282097,
+      "max": 313506,
+      "runs": [
+        313506,
+        293822,
+        282097
+      ]
+    },
+    {
+      "metric": "recall wait per task, p50",
+      "unit": "us",
+      "median": 255200,
+      "min": 241956,
+      "max": 268930,
+      "runs": [
+        268930,
+        255200,
+        241956
+      ]
+    },
+    {
+      "metric": "recall wait per task, p95",
+      "unit": "us",
+      "median": 455262,
+      "min": 443079,
+      "max": 495731,
+      "runs": [
+        495731,
+        455262,
+        443079
+      ]
+    },
+    {
+      "metric": "recall wait per task, mean",
+      "unit": "us",
+      "median": 269027,
+      "min": 257872,
+      "max": 286860,
+      "runs": [
+        286860,
+        269027,
+        257872
+      ]
+    },
+    {
+      "metric": "tokens per task, p50",
+      "unit": "tokens",
+      "median": 4052,
+      "min": 4052,
+      "max": 4052,
+      "runs": [
+        4052,
+        4052,
+        4052
+      ]
+    },
+    {
+      "metric": "tokens per task, p95",
+      "unit": "tokens",
+      "median": 8899,
+      "min": 8899,
+      "max": 8899,
+      "runs": [
+        8899,
+        8899,
+        8899
+      ]
+    },
+    {
+      "metric": "tokens per task, mean",
+      "unit": "tokens",
+      "median": 4426,
+      "min": 4426,
+      "max": 4426,
+      "runs": [
+        4426,
+        4426,
+        4426
+      ]
+    },
+    {
+      "metric": "recall latency, p50",
+      "unit": "us",
+      "median": 27718,
+      "min": 26654,
+      "max": 29790,
+      "runs": [
+        29790,
+        27718,
+        26654
+      ]
+    },
+    {
+      "metric": "recall latency, p95",
+      "unit": "us",
+      "median": 65103,
+      "min": 63398,
+      "max": 71686,
+      "runs": [
+        71686,
+        65103,
+        63398
+      ]
+    },
+    {
+      "metric": "recall latency, p99",
+      "unit": "us",
+      "median": 89838,
+      "min": 88527,
+      "max": 95092,
+      "runs": [
+        95092,
+        89838,
+        88527
+      ]
+    },
+    {
+      "metric": "remember latency, p50",
+      "unit": "us",
+      "median": 11111,
+      "min": 10354,
+      "max": 11150,
+      "runs": [
+        11111,
+        11150,
+        10354
+      ]
+    },
+    {
+      "metric": "remember latency, p95",
+      "unit": "us",
+      "median": 25622,
+      "min": 25589,
+      "max": 28815,
+      "runs": [
+        28815,
+        25622,
+        25589
+      ]
+    },
+    {
+      "metric": "remember latency, p99",
+      "unit": "us",
+      "median": 36323,
+      "min": 34764,
+      "max": 50492,
+      "runs": [
+        50492,
+        36323,
+        34764
+      ]
+    },
+    {
+      "metric": "backend calls per task, mean",
+      "unit": "calls",
+      "median": 10,
+      "min": 10,
+      "max": 10,
+      "runs": [
+        10,
+        10,
+        10
+      ]
+    },
+    {
+      "metric": "errors (all tasks)",
+      "unit": "count",
+      "median": 0,
+      "min": 0,
+      "max": 0,
+      "runs": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "purges": [
+    {
+      "before_run": 0,
+      "scanned": 0,
+      "deleted": 0,
+      "ms": 79
+    },
+    {
+      "before_run": 1,
+      "scanned": 578,
+      "deleted": 578,
+      "ms": 138
+    },
+    {
+      "before_run": 2,
+      "scanned": 578,
+      "deleted": 578,
+      "ms": 107
+    },
+    {
+      "before_run": 3,
+      "scanned": 578,
+      "deleted": 578,
+      "ms": 92
+    },
+    {
+      "before_run": null,
+      "scanned": 578,
+      "deleted": 578,
+      "ms": 90
+    }
+  ]
+}

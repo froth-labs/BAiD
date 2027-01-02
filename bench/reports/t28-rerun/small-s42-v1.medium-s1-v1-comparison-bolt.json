@@ -1,0 +1,97 @@
+{
+  "backend": [
+    [
+      "version",
+      "5.26.35"
+    ]
+  ],
+  "cache_git_dirty": false,
+  "cache_publication_problems": [],
+  "cache_revision": "d9720b8c0e7afcd907f8c6534552a70429298a41",
+  "dataset": {
+    "blake3": "13b104714478f79e7bb4d9850c9cb4187127d5b738a648e3dba56167bd88a4e5",
+    "name": "small-s42-v1"
+  },
+  "max_concurrent": 32,
+  "off_git_dirty": false,
+  "off_publication_problems": [],
+  "off_revision": "d9720b8c0e7afcd907f8c6534552a70429298a41",
+  "runs": [
+    {
+      "cache_errors": 0,
+      "cache_hits": 208,
+      "cache_memory_wait_us": {
+        "mean": 307428,
+        "p50": 290020,
+        "p95": 532703
+      },
+      "cache_misses": 2328,
+      "cache_partials": 0,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 313506,
+        "p50": 291759,
+        "p95": 531219
+      },
+      "ordered_id_matches": 1595,
+      "ordered_text_matches": 2520,
+      "recall_pairs": 2536,
+      "run": 1,
+      "successful_pairs": 2536
+    },
+    {
+      "cache_errors": 0,
+      "cache_hits": 210,
+      "cache_memory_wait_us": {
+        "mean": 305176,
+        "p50": 290201,
+        "p95": 508877
+      },
+      "cache_misses": 2326,
+      "cache_partials": 0,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 293822,
+        "p50": 281910,
+        "p95": 482101
+      },
+      "ordered_id_matches": 1591,
+      "ordered_text_matches": 2500,
+      "recall_pairs": 2536,
+      "run": 2,
+      "successful_pairs": 2536
+    },
+    {
+      "cache_errors": 0,
+      "cache_hits": 208,
+      "cache_memory_wait_us": {
+        "mean": 289670,
+        "p50": 273011,
+        "p95": 465555
+      },
+      "cache_misses": 2328,
+      "cache_partials": 0,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 282097,
+        "p50": 266979,
+        "p95": 466472
+      },
+      "ordered_id_matches": 1581,
+      "ordered_text_matches": 2496,
+      "recall_pairs": 2536,
+      "run": 3,
+      "successful_pairs": 2536
+    }
+  ],
+  "target": "bolt",
+  "time_scale_permille": 1000,
+  "trace": {
+    "blake3": "1d85c8acdbaf5c924cf790d36e330b46a271f93cc54fe55e2e58b1b96ce1226c",
+    "name": "small-s42-v1.medium-s1-v1"
+  },
+  "warmup": true
+}

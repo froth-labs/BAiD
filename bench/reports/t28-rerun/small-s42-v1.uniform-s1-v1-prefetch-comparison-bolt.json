@@ -1,0 +1,105 @@
+{
+  "backend": [
+    [
+      "version",
+      "5.26.35"
+    ]
+  ],
+  "cache_git_dirty": false,
+  "cache_mode": "prefetch",
+  "cache_publication_problems": [],
+  "cache_revision": "d9720b8c0e7afcd907f8c6534552a70429298a41",
+  "dataset": {
+    "blake3": "13b104714478f79e7bb4d9850c9cb4187127d5b738a648e3dba56167bd88a4e5",
+    "name": "small-s42-v1"
+  },
+  "max_concurrent": 32,
+  "off_git_dirty": false,
+  "off_publication_problems": [],
+  "off_revision": "d9720b8c0e7afcd907f8c6534552a70429298a41",
+  "runs": [
+    {
+      "cache_errors": 0,
+      "cache_hits": 3,
+      "cache_memory_wait_us": {
+        "mean": 242766,
+        "p50": 233724,
+        "p95": 393025
+      },
+      "cache_misses": 2331,
+      "cache_partials": 202,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 319939,
+        "p50": 307232,
+        "p95": 536366
+      },
+      "ordered_id_matches": 1695,
+      "ordered_text_matches": 2516,
+      "recall_pairs": 2536,
+      "run": 1,
+      "successful_pairs": 2536
+    },
+    {
+      "cache_errors": 0,
+      "cache_hits": 3,
+      "cache_memory_wait_us": {
+        "mean": 247623,
+        "p50": 238686,
+        "p95": 383934
+      },
+      "cache_misses": 2328,
+      "cache_partials": 205,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 260086,
+        "p50": 257284,
+        "p95": 422909
+      },
+      "ordered_id_matches": 1694,
+      "ordered_text_matches": 2505,
+      "recall_pairs": 2536,
+      "run": 2,
+      "successful_pairs": 2536
+    },
+    {
+      "cache_errors": 0,
+      "cache_hits": 3,
+      "cache_memory_wait_us": {
+        "mean": 245988,
+        "p50": 231981,
+        "p95": 398162
+      },
+      "cache_misses": 2333,
+      "cache_partials": 200,
+      "comparable_text_pairs": 2536,
+      "off_errors": 0,
+      "off_memory_wait_us": {
+        "mean": 279203,
+        "p50": 269275,
+        "p95": 445368
+      },
+      "ordered_id_matches": 1620,
+      "ordered_text_matches": 2393,
+      "recall_pairs": 2536,
+      "run": 3,
+      "successful_pairs": 2536
+    }
+  ],
+  "t28": {
+    "goal": "no_worse",
+    "halved": false,
+    "met": true,
+    "off_median_p50_us": 269275,
+    "prefetch_median_p50_us": 233724
+  },
+  "target": "bolt",
+  "time_scale_permille": 1000,
+  "trace": {
+    "blake3": "7be1eb73fea9fda5f34bbb80929e3ec6a4aca3ea5904169e26c04a6cb4720616",
+    "name": "small-s42-v1.uniform-s1-v1"
+  },
+  "warmup": true
+}
